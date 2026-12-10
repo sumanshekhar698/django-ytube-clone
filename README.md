@@ -86,6 +86,12 @@ make startproject
 # Create an app in ytube\<name> and add it to INSTALLED_APPS
 make startapp app=accounts
 
+# Print every app Django has loaded from INSTALLED_APPS
+make apps
+
+# Create or update tables in ytube/db.sqlite3
+make migrate
+
 # Start the development server
 make run
 ```
@@ -138,9 +144,26 @@ The outer `ytube` folder is the project directory. It holds `manage.py` and the 
 
 `settings.py` tells Django to use SQLite and to store it at `ytube/db.sqlite3`. SQLite is a database kept in one file. There is no separate database server to install.
 
-Starting the server with `uv run python ytube/manage.py runserver` opens that database, so Python creates the file. This project's file appeared at the same time the server logged `Starting WSGI development server` (10 December 2026, 01:52). The file is still 0 bytes. The server also printed that 18 migrations are unapplied for `admin`, `auth`, `contenttypes`, and `sessions`. Those migrations are what create the tables. Until you run them, the file is only a placeholder. The command is `uv run python ytube/manage.py migrate` in the command list above.
+Starting the server the first time created an empty `ytube/db.sqlite3` file, because `settings.py` points SQLite at that path. `make migrate` is what fills the file with tables. It updates the schema for installed apps that have migrations.
 
-`db.sqlite3` is listed in `.gitignore`, so the local data file is not committed.
+`accounts` has no models and no migration files, so `migrate` created no tables for it. These installed apps do have models, and `make migrate` applied their migrations:
+
+| App | Tables it created |
+| --- | --- |
+| `django.contrib.auth` | `auth_user`, `auth_group`, `auth_permission`, and the tables that link users, groups, and permissions |
+| `django.contrib.admin` | `django_admin_log`, the history of edits made in the admin site |
+| `django.contrib.contenttypes` | `django_content_type`, one row for each model Django knows about |
+| `django.contrib.sessions` | `django_session`, login sessions |
+
+`django_migrations` records which of those migrations have already been applied. `django.contrib.staticfiles` and `django.contrib.messages` are installed too, but they do not store rows, so they got no tables.
+
+Registration can now insert a row in `auth_user`. Login can store a session in `django_session`. `db.sqlite3` is listed in `.gitignore`, so the local data file is not committed.
+
+## What a Django app is
+
+A Django app is one feature of the site, kept in its own folder. The project `ytube` is the whole site. An app is a piece of that site.
+
+`ytube/accounts` is the app for sign-up and login. Django loads it because `'accounts'` is listed in `INSTALLED_APPS` in `settings.py`. Apps that ship with Django are listed there too, such as `django.contrib.auth` and `django.contrib.admin`. `accounts` is the one this project added.
 
 ## Create an app
 
@@ -149,15 +172,55 @@ Starting the server with `uv run python ytube/manage.py runserver` opens that da
 | File | Role |
 | --- | --- |
 | `apps.py` | App config. `AccountsConfig` registers the app name `accounts`. |
-| `models.py` | Database models for this app. |
-| `views.py` | Request handlers. |
+| `models.py` | Database tables for this feature. |
+| `views.py` | Code that handles requests, including registration. |
+| `forms.py` | The sign-up form, `CustomUserCreationForm`. |
+| `templates/accounts/` | HTML pages for register, login, and logout. |
 | `admin.py` | Admin site registration. |
 | `tests.py` | Tests for this app. |
 | `migrations/__init__.py` | Marks the folder where schema migrations will be stored. |
 
 `make startapp app=accounts` does the same from the repo root: it creates `ytube\<name>` and adds that name to `INSTALLED_APPS` in `settings.py`. Django only loads apps listed there. `accounts` already exists, so that run skips creating the folder and only registers it.
 
-The first server start, on 10 December 2026 at 01:52, listened at http://127.0.0.1:8000/. `GET /` returned 200, which is Django's welcome page. `GET /json/version` returned 404 because this project has no such route. The log also said 18 migrations were unapplied, and that start created the empty `ytube/db.sqlite3` file described above.
+## Server rendering and client rendering
+
+Neither is better for every screen. Server-side rendering (SSR) means the server sends finished HTML. Client-side rendering (CSR) means the browser builds and updates the interface after the page loads.
+
+| | Server-side rendering | Client-side rendering |
+| --- | --- | --- |
+| Who builds the page | The server fills an HTML template and sends the finished page | The browser downloads JavaScript, then that code builds the page |
+| First response | HTML the browser can show immediately | A shell, then content after JavaScript runs and fetches data |
+| How the next screen appears | A new request loads a new page | JavaScript updates the current page |
+| Data | The server reads the database while rendering | The browser requests JSON, then renders it |
+| Search engines | The content is in the first HTML response | The content appears only after JavaScript runs, unless extra work adds it to the first response |
+| Fits | Register, login, a video page, an article | Live chat, a feed that inserts items without reloading, a dashboard that updates in place |
+| In this project | `RegisterView` renders `accounts/register.html` on the server | Not used yet |
+
+Use SSR for this site's pages. A live section inside a page, such as comments that update without a reload, can be CSR later. Django can serve the HTML page and a JSON endpoint for that one section.
+
+## `RegisterView`
+
+`RegisterView` in `ytube/accounts/views.py` is the sign-up view. A view is the Python that handles one request and returns a response. This class extends Django's `CreateView`, which shows a form on `GET` and saves it on a valid `POST`.
+
+| Attribute or method | What it does |
+| --- | --- |
+| `form_class = CustomUserCreationForm` | The form with username, email, and the two password fields. |
+| `template_name` | Renders `accounts/register.html` on the server. |
+| `success_url = reverse_lazy('accounts:login')` | The URL `CreateView` would redirect to after a successful save. `reverse_lazy` waits until URLs are loaded, then looks up the name `login` in the `accounts` group. |
+| `dispatch` | Runs first. A visitor who is already logged in is redirected to `/` and never sees the form. Everyone else continues to Django's normal `GET` or `POST` handling. |
+| `form_valid` | Runs only after the form passes validation. The parent `form_valid` saves the user. `login` starts that user's session. The method then redirects to `/`. |
+
+Invalid data never enters `form_valid`. Django calls `form_invalid` instead and shows `accounts/register.html` again with the errors. A mismatched password, a taken username, or a bad email stops there.
+
+`accounts/urls.py` maps the class to a path:
+
+```python
+path("register/", views.RegisterView.as_view(), name="register")
+```
+
+`as_view()` turns the class into the callable Django's URL router expects. The same file maps `login/` to Django's `LoginView` and `logout/` to `LogoutView`. `app_name = "accounts"` is why the login route's full name is `accounts:login`. The project URL list in `ytube/ytube/urls.py` still only includes `admin/`, so these routes are not active until that file includes `accounts.urls`.
+
+The first server start, on 10 December 2026 at 01:52, listened at http://127.0.0.1:8000/. `GET /` returned 200, which is Django's welcome page. `GET /json/version` returned 404 because this project has no such route. That start created the empty `ytube/db.sqlite3` file. `make migrate` later filled it with the tables described above.
 
 ## Environment
 
