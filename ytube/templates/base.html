@@ -14,9 +14,10 @@
     <title>{% block title %}YTube Clone{% endblock %}</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-yEPZ7jP9S0QKiUQ0m3jjsO4ProIW7wvR9gXkI7JOGa2XVsw53Yke2bsdkBbjmmiX" crossorigin="anonymous">
     <link href="https://cdn.jsdelivr.net/npm/boxicons@2.1.4/css/boxicons.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/boxicons@2.1.4/css/animations.css" rel="stylesheet">
     <style>
         .theme-icon-sun { color: #f5c400; }
-        .theme-icon-moon { color: #c0c0c0; }
+        .theme-icon-moon { color: #8b919a; }
         .footer-logo { filter: grayscale(1); opacity: 0.7; }
     </style>
     {% block extra_css %}{% endblock %}
@@ -30,7 +31,7 @@
             </a>
             <div class="d-flex align-items-center gap-2">
                 <button type="button" class="btn p-1 border-0 bg-transparent text-body" id="theme-toggle" aria-label="Switch to dark mode">
-                    <i class="bx bxs-moon fs-4 theme-icon-moon" aria-hidden="true"></i>
+                    <i class="bx bxs-moon fs-4 theme-icon-moon bx-tada" aria-hidden="true"></i>
                 </button>
                 {% if user.is_authenticated %}
                     <span class="text-secondary">{{ user.username }}</span>
@@ -72,7 +73,7 @@
 
         const showThemeIcon = (theme) => {
             const dark = theme === 'dark';
-            themeIcon.className = dark ? 'bx bxs-sun fs-4 theme-icon-sun' : 'bx bxs-moon fs-4 theme-icon-moon';
+            themeIcon.className = dark ? 'bx bxs-sun fs-4 theme-icon-sun bx-tada' : 'bx bxs-moon fs-4 theme-icon-moon bx-tada';
             themeButton.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode');
         };
 
@@ -91,7 +92,7 @@
                 const icon = button.querySelector('i');
                 const hidden = input.type === 'password';
                 input.type = hidden ? 'text' : 'password';
-                icon.className = hidden ? 'bx bxs-hide' : 'bx bxs-show';
+                icon.className = hidden ? 'bx bxs-hide bx-tada-hover' : 'bx bxs-show bx-tada-hover';
                 button.setAttribute('aria-label', hidden ? 'Hide password' : 'Show password');
             });
         });
